@@ -127,7 +127,6 @@ class Bot implements Runnable {
 		} catch(AWTException e) {
 			e.printStackTrace();
 		}
-		
 		isGameRunning = false;
 		System.out.println("Guesses made: " + guessesMade);
 		System.out.println("Mines found: " + minesFound);
@@ -367,6 +366,68 @@ class Bot implements Runnable {
 		return matrix;
 	}
 	
+	void solveBoard(Robot robot, int[] imageData, Matrix matrix) {
+		boolean hasMoreMoves = false;
+		double lowestProbabilityOfMine = 1.0;
+		int[] lowestProbabilityOfMineCell = new int[2];	
+		
+		for (int i = 0; i < board.length; i++) {
+			for (int j = 0; j < board[i].length; j++) {
+				
+				if (board[i][j] > 0 && board[i][j] < 9) {
+				
+					int[] minesNear = new int[]{0};
+					ArrayList<int[]> doClick = new ArrayList<>();
+					
+					int r = i;
+					int c = j;
+					
+					forEachNeighbor(r, c, (nr, nc) -> {
+						if (board[nr][nc] == MINE)
+							minesNear[0]++;
+						else
+							doClick.add(new int[] {nr, nc});
+					});
+					
+					if (minesNear[0] == board[i][j] && unopenedCellsNear[i][j] > 0) {
+						
+						for (int[] cell : doClick) {
+							if (board[cell[0]][cell[1]] == UNOPENED) {
+								
+								hasMoreMoves = true;
+								lastMoveWasGuess = false;
+								clickCell(robot, cell[1], cell[0]);
+								
+							}
+						}
+					} else if (minesNear[0] < board[i][j] && unopenedCellsNear[i][j] > 0) {
+						
+						double probability = board[i][j] / (double)unopenedCellsNear[i][j];		//Basic probability: # of mines around cell / # of unopened non-mine cells
+						if (lowestProbabilityOfMine >  probability) {							//equals probability of mine inside one of the unopened non-mine cells when
+							lowestProbabilityOfMine = probability;								//choosing a random unopened non-mine cell to guess
+							lowestProbabilityOfMineCell[0] = i;		//y location of cell			
+							lowestProbabilityOfMineCell[1] = j;		//x location of cell
+						}
+						
+					}
+				}
+			}
+		}
+		
+		if (!hasMoreMoves && !computeBoardWithAlgebra(robot, matrix)) {	//If there are no more moves and algebra couldn't find a solution
+			imageData = getScreenCapture(robot, rect);
+			checkBoard(imageData);
+			checkForMines();
+			guessesMade++;
+			lastMoveWasGuess = true;
+			if (lowestProbabilityOfMine <= (double)(minesInGame - minesFound) / (unopenedCellsLeft - minesInGame + minesFound)) {	//Checks if better to guess randomly or make 
+				makeGuessNear(robot, lowestProbabilityOfMineCell[1], lowestProbabilityOfMineCell[0]);									//guess from lowest probability of mine cell
+			} else {
+				makeRandomGuess(robot);
+			}
+		}
+	}
+	
 	// We only want to compute the board using algebra when there are no more moves left because 
 	// it takes more time to compute the board using algebra than basic solving. We want to avoid
 	// this computation as much as possible to reduce time spent solving matrices.
@@ -425,68 +486,6 @@ class Bot implements Runnable {
 		return hasMoreMoves;
 	}
 	
-	void solveBoard(Robot robot, int[] imageData, Matrix matrix) {
-		boolean hasMoreMoves = false;
-		double lowestProbabilityOfMine = 1.0;
-		int[] lowestProbabilityOfMineCell = new int[2];	
-		
-		for (int i = 0; i < board.length; i++) {
-			for (int j = 0; j < board[i].length; j++) {
-				
-				if (board[i][j] > 0 && board[i][j] < 9) {
-				
-					int[] mineCount = new int[]{0};
-					ArrayList<int[]> doClick = new ArrayList<>();
-					
-					int r = i;
-					int c = j;
-					
-					forEachNeighbor(r, c, (nr, nc) -> {
-						if (board[nr][nc] == MINE)
-							mineCount[0]++;
-						else
-							doClick.add(new int[] {nr, nc});
-					});
-					
-					if (mineCount[0] == board[i][j] && unopenedCellsNear[i][j] > 0) {
-						
-						for (int[] cell : doClick) {
-							if (board[cell[0]][cell[1]] == UNOPENED) {
-								
-								hasMoreMoves = true;
-								lastMoveWasGuess = false;
-								clickCell(robot, cell[1], cell[0]);
-								
-							}
-						}
-					} else if (mineCount[0] < board[i][j] && unopenedCellsNear[i][j] > 0) {
-						
-						double probability = board[i][j] / (double)unopenedCellsNear[i][j];		//Basic probability: # of mines around cell / # of unopened non-mine cells
-						if (lowestProbabilityOfMine >  probability) {							//equals probability of mine inside one of the unopened non-mine cells when
-							lowestProbabilityOfMine = probability;								//choosing a random unopened non-mine cell to guess
-							lowestProbabilityOfMineCell[0] = i;		//y location of cell			
-							lowestProbabilityOfMineCell[1] = j;		//x location of cell
-						}
-						
-					}
-				}
-			}
-		}
-		
-		if (!hasMoreMoves && !computeBoardWithAlgebra(robot, matrix)) {	//If there are no more moves and algebra couldn't find a solution
-			imageData = getScreenCapture(robot, rect);
-			checkBoard(imageData);
-			checkForMines();
-			guessesMade++;
-			lastMoveWasGuess = true;
-			if (lowestProbabilityOfMine <= (double)(minesInGame - minesFound) / (unopenedCellsLeft - minesInGame + minesFound)) {	//Checks if better to guess randomly or make guess from lowest
-				makeGuess(robot, lowestProbabilityOfMineCell[1], lowestProbabilityOfMineCell[0]);									//probability of mine cell
-			} else {
-				makeRandomGuess(robot);
-			}
-		}
-	}
-	
 	void clickCell(Robot robot, int x, int y) {
 		int cnt = 5;	//Gives 5 attempts to move the mouse near the desired pixel
 		while (cnt >= 0 && !isMouseNear(xPixels + firstCellXPixels + x * cellPixels, yPixels + firstCellYPixels + y * cellPixels, 15)) {
@@ -505,7 +504,7 @@ class Bot implements Runnable {
 		return distance <= tolerance;
 	}
 	
-	void makeGuess(Robot robot, int x, int y) {		//Chooses first unopened cell it finds near the cell board[y][x] to click
+	void makeGuessNear(Robot robot, int x, int y) {		//Chooses first unopened cell it finds near the cell board[y][x] to click
 		forEachNeighbor(y, x, (nr, nc) -> {
 			if (board[nr][nc] == UNOPENED) {
 				System.out.println("Guess at (" + nc + ", " + nr + ")");

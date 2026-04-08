@@ -38,20 +38,7 @@ public class MinesweeperBot {
 	public static void main(String[] args) throws AWTException, IOException {
 		//openMinesweeper();
 		
-		setUpJFrame();
-
-		while (true) {
-			if (thread != null) {
-				try {
-					thread.join();
-				} catch (InterruptedException e) {
-					e.printStackTrace();
-				}
-				break;
-			}
-		}
-		
-		destroyJFrame();
+		javax.swing.SwingUtilities.invokeLater(MinesweeperBot::setUpJFrame);
 	}
 	
 	static void setUpJFrame() {
@@ -196,8 +183,14 @@ public class MinesweeperBot {
 				
 				int keyCode = e.getKeyCode();
 				
-				if (keyCode == KeyEvent.VK_ENTER && settingBoardPos == 3) {
-					thread = new Thread(Bot.getInstance(xPixels, yPixels, boardWidth, boardHeight, difficulty));
+				if (keyCode == KeyEvent.VK_ENTER && settingBoardPos == 3 && (thread == null || !thread.isAlive())) {
+					thread = new Thread(() -> {
+						try {
+							Bot.getInstance(xPixels, yPixels, boardWidth, boardHeight, difficulty).run();
+						} finally {
+							javax.swing.SwingUtilities.invokeLater(MinesweeperBot::destroyJFrame);
+						}
+					});
 					thread.start();
 					mainFrame.remove(primedLabel);
 					mainFrame.remove(difficultyButtonPanel);

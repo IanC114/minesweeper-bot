@@ -31,24 +31,6 @@ public class Matrix {
 		this.matrixGenerated = false;
 	}
 	
-	public void print() {
-		if (!this.matrixGenerated) 
-			generateMatrix();
-		for (double[] row : this.matrix) {
-			for (double i : row) {
-				System.out.print((int) i + " ");
-			}
-			System.out.println();
-		}
-	}
-	
-	public void clear() {
-		this.equations.clear();
-		this.varCol.clear();
-		this.totalVars = 0;
-		this.matrixGenerated = false;
-	}
-	
 	public double[][] get() {
 		if (!this.matrixGenerated)
 			generateMatrix();
@@ -110,6 +92,24 @@ public class Matrix {
 			row++;
 			col++;
 		}
+	}
+	
+	public void print() {
+		if (!this.matrixGenerated) 
+			generateMatrix();
+		for (double[] row : this.matrix) {
+			for (double i : row) {
+				System.out.print((int) i + " ");
+			}
+			System.out.println();
+		}
+	}
+	
+	public void clear() {
+		this.equations.clear();
+		this.varCol.clear();
+		this.totalVars = 0;
+		this.matrixGenerated = false;
 	}
 	
 	private void generateMatrix() {
