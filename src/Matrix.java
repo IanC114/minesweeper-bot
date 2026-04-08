@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 
-class Matrix {
+public class Matrix {
 	
-	List<List<Integer>> equations;
+	private List<List<Integer>> equations;
 	private Map<Integer, Integer> varCol;
 	private double[][] matrix;
 	private int totalVars;
@@ -32,19 +32,32 @@ class Matrix {
 	}
 	
 	public void print() {
-		generateMatrix();
+		if (!this.matrixGenerated) 
+			generateMatrix();
 		for (double[] row : this.matrix) {
 			for (double i : row) {
-				System.out.print(i + " ");
+				System.out.print((int) i + " ");
 			}
 			System.out.println();
 		}
 	}
 	
+	public void clear() {
+		this.equations.clear();
+		this.varCol.clear();
+		this.totalVars = 0;
+		this.matrixGenerated = false;
+	}
+	
 	public double[][] get() {
 		if (!this.matrixGenerated)
 			generateMatrix();
+
 		return this.matrix;
+	}
+	
+	public Map<Integer, Integer> getKey() {
+		return this.varCol;
 	}
 	
 	public void computeRREF() {
@@ -52,6 +65,7 @@ class Matrix {
 			generateMatrix();
 		
 		int totRows = this.matrix.length;
+		if (totRows == 0) return;
 		int totCols = this.matrix[0].length;
 		
 		int row = 0;
@@ -99,10 +113,15 @@ class Matrix {
 	}
 	
 	private void generateMatrix() {
+		if (this.matrixGenerated) return;
+		
 		int rows = this.equations.size();
 		int cols = totalVars + 1;
-		
-		if (this.matrixGenerated || rows == 0) return;
+
+		if (rows == 0) {
+			this.matrix = new double[0][0];
+			return;
+		}
 		
 		this.matrix = new double[rows][cols];
 		for (int i = 0; i < rows; i++) {

@@ -10,8 +10,10 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
 import java.awt.image.WritableRaster;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Random;
 
 import javax.swing.ImageIcon;
@@ -39,6 +41,8 @@ class Bot implements Runnable {
 	private int minesFound = 0;
 	private int unopenedCellsLeft = 67;			// Temp garbage value, just make sure its not 0
 	private int minesInGame;
+	
+	private boolean lastMoveWasGuess;
 	
 	private final int UNOPENED_CELL_COLOR = -1;
 	private final int ONE_CELL_COLOR = -16776961;
@@ -103,7 +107,7 @@ class Bot implements Runnable {
 
 			int cnt = 200;	//Make sure the bot doesn't run forever
 			
-			while (isGameRunning && unopenedCellsLeft != 0 && cnt-- > 0) {
+			while (cnt-- > 0 && isGameRunning && unopenedCellsLeft != 0) {
 				int[] imageData = getScreenCapture(robot, rect);
 
 				checkBoard(imageData);
@@ -114,9 +118,9 @@ class Bot implements Runnable {
 
 				//printBoard();
 
-				checkForMines();
-
-				solveBoard(robot, imageData);
+				Matrix matrix = checkForMines();
+				
+				solveBoard(robot, imageData, matrix);
 				
 				//isGameRunning = false;	// REMOVE LATER
 			}
@@ -127,6 +131,7 @@ class Bot implements Runnable {
 		isGameRunning = false;
 		System.out.println("Guesses made: " + guessesMade);
 		System.out.println("Mines found: " + minesFound);
+		System.out.println("Last move was a guess: " + lastMoveWasGuess);
 	}
 	
 	private int[] getScreenCapture(Robot robot, Rectangle rec) {
@@ -314,38 +319,113 @@ class Bot implements Runnable {
 		}
 	}
 
-	void checkForMines() {
+	Matrix checkForMines() {
+		
+		Matrix matrix = new Matrix();
+		
 		for (int i = 0; i < board.length; i++) {		
 			for (int j = 0; j < board[i].length; j++) {		
 				if (board[i][j] > 0 && board[i][j] < 9) {
 					
-					HashSet<int[]> mines = new HashSet<>();
-					unopenedCellsNear[i][j] = 0;
+					ArrayList<int[]> clickableCells = new ArrayList<>();
+					ArrayList<Integer> equation = new ArrayList<>();
+					int[] minesNear = new int[] {0};
 					
 					int r = i;
 					int c = j;
 					
 					forEachNeighbor(r, c, (nr, nc) -> {
 						if (board[nr][nc] == UNOPENED || board[nr][nc] == MINE) {
-							unopenedCellsNear[r][c]++;
-							mines.add(new int[] {nr, nc});
+							clickableCells.add(new int[] {nr, nc});
+							
+							if (board[nr][nc] == UNOPENED)
+								equation.add(nr * board[0].length + nc);
+							else
+								minesNear[0]++;
 						}
 					});
 					
-					if (mines.size() == board[i][j]) {
-						for (int[] cell : mines) {
-							if (board[cell[0]][cell[1]] == UNOPENED) {
-									board[cell[0]][cell[1]] = MINE;
-									minesFound++;
-							}
+					unopenedCellsNear[r][c] = clickableCells.size();
+					
+					if (unopenedCellsNear[r][c] == board[i][j]) {
+						
+						for (int[] cell : clickableCells) {
+							if (board[cell[0]][cell[1]] == MINE) continue;
+							board[cell[0]][cell[1]] = MINE;
+							minesFound++;
 						}
+						
+					} else {
+						
+						equation.add(board[i][j] - minesNear[0]);
+						matrix.insertEquation(equation);
+						
 					}
 				}
 			}
 		}
+		return matrix;
 	}
 	
-	void solveBoard(Robot robot, int[] imageData) {
+	// We only want to compute the board using algebra when there are no more moves left because 
+	// it takes more time to compute the board using algebra than basic solving. We want to avoid
+	// this computation as much as possible to reduce time spent solving matrices.
+	boolean computeBoardWithAlgebra(Robot robot, Matrix matrix) {
+		boolean hasMoreMoves = false;
+		matrix.computeRREF();
+		double[][] m = matrix.get();
+		Map<Integer, Integer> matrixKey = matrix.getKey();
+		HashSet<Integer> mineCells = new HashSet<>();
+		HashSet<Integer> openCells = new HashSet<>();
+		
+		
+		for (double[] row : m) {
+			ArrayList<Integer> positives = new ArrayList<>();
+			ArrayList<Integer> negatives = new ArrayList<>();
+			
+			for (int i = 0; i < row.length - 1; i++) {
+				if (row[i] == 1) 
+					positives.add(i);
+				 else if (row[i] == -1) 
+					negatives.add(i);
+			}
+			
+			int totalMines = (int) row[row.length - 1];
+			int lowerBound = -negatives.size();
+			int upperBound = positives.size();
+			
+			if (totalMines == 0 && lowerBound == 0 && upperBound > 0) {
+				hasMoreMoves = true;
+				openCells.addAll(positives);
+			} else if (totalMines == upperBound && upperBound > 0) {
+				hasMoreMoves = true;
+				mineCells.addAll(positives);
+				openCells.addAll(negatives);
+			} else if (totalMines == lowerBound && lowerBound < 0) {
+				hasMoreMoves = true;
+				mineCells.addAll(negatives);
+				openCells.addAll(positives);
+			}
+		}
+		
+		matrixKey.forEach((key, value) -> {
+			int row = key / board[0].length;
+			int col = key % board[0].length;
+
+			if (mineCells.contains(value)) {
+				board[row][col] = MINE;
+				minesFound++;
+			}
+			if (openCells.contains(value)) {
+				lastMoveWasGuess = false;
+				clickCell(robot, col, row);
+			}
+		});
+		
+		return hasMoreMoves;
+	}
+	
+	void solveBoard(Robot robot, int[] imageData, Matrix matrix) {
 		boolean hasMoreMoves = false;
 		double lowestProbabilityOfMine = 1.0;
 		int[] lowestProbabilityOfMineCell = new int[2];	
@@ -356,7 +436,7 @@ class Bot implements Runnable {
 				if (board[i][j] > 0 && board[i][j] < 9) {
 				
 					int[] mineCount = new int[]{0};
-					HashSet<int[]> doClick = new HashSet<>();
+					ArrayList<int[]> doClick = new ArrayList<>();
 					
 					int r = i;
 					int c = j;
@@ -374,7 +454,7 @@ class Bot implements Runnable {
 							if (board[cell[0]][cell[1]] == UNOPENED) {
 								
 								hasMoreMoves = true;
-								
+								lastMoveWasGuess = false;
 								clickCell(robot, cell[1], cell[0]);
 								
 							}
@@ -393,11 +473,12 @@ class Bot implements Runnable {
 			}
 		}
 		
-		if (!hasMoreMoves) {
+		if (!hasMoreMoves && !computeBoardWithAlgebra(robot, matrix)) {	//If there are no more moves and algebra couldn't find a solution
 			imageData = getScreenCapture(robot, rect);
 			checkBoard(imageData);
 			checkForMines();
 			guessesMade++;
+			lastMoveWasGuess = true;
 			if (lowestProbabilityOfMine <= (double)(minesInGame - minesFound) / (unopenedCellsLeft - minesInGame + minesFound)) {	//Checks if better to guess randomly or make guess from lowest
 				makeGuess(robot, lowestProbabilityOfMineCell[1], lowestProbabilityOfMineCell[0]);									//probability of mine cell
 			} else {
@@ -427,6 +508,7 @@ class Bot implements Runnable {
 	void makeGuess(Robot robot, int x, int y) {		//Chooses first unopened cell it finds near the cell board[y][x] to click
 		forEachNeighbor(y, x, (nr, nc) -> {
 			if (board[nr][nc] == UNOPENED) {
+				System.out.println("Guess at (" + nc + ", " + nr + ")");
 				clickCell(robot, nc, nr);
 				return;
 			}
@@ -446,7 +528,7 @@ class Bot implements Runnable {
 				y = r.nextInt(board.length);
 			}
 		} else {
-			outerLoop:	//Find first open cell on the board to click so we don't get stuck generating random numbers
+			outerLoop:	//Find first unopened cell on the board to click so we don't get stuck generating random numbers
 			for (int i = 0; i < board.length; i++) {
 				for (int j = 0; j < board[i].length; j++) {
 					if (board[i][j] == UNOPENED) {
@@ -457,7 +539,7 @@ class Bot implements Runnable {
 				}
 			}
 		}
-		
+		System.out.println("Guess at (" + x + ", " + y + ")");
 		clickCell(robot, x, y);
 	}
 	
