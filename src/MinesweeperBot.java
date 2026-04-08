@@ -17,10 +17,11 @@ import javax.swing.JPanel;
 
 import java.io.IOException;
 
-//Select difficulty and press ENTER to start, ESC to close
-//JFrame must have window priority for the robot to start
+// Set board position by clicking on the top left and bottom right edges of the grey outline that make up the entire board
+// Select difficulty and press ENTER to start
+// JFrame must have window priority for the robot to start
 
-//Article about minesweeper algo: https://massaioli.wordpress.com/2013/01/12/solving-minesweeper-with-matricies/ 
+// Article about minesweeper algo: https://massaioli.wordpress.com/2013/01/12/solving-minesweeper-with-matricies/ 
 public class MinesweeperBot {
 	
 	static JFrame mainFrame;
@@ -197,9 +198,6 @@ public class MinesweeperBot {
 					mainFrame.remove(getBoardPosPanel);
 					mainFrame.add(activeLabel);
 					mainFrame.pack();
-				}
-				if (keyCode == KeyEvent.VK_ESCAPE) {
-					Bot.isGameRunning = false;
 				}
 			}
 		});
