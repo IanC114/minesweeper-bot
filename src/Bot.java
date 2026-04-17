@@ -42,6 +42,7 @@ class Bot implements Runnable {
 	private final static int FOUR_CELL_COLOR = -16777093;
 	private final static int FIVE_CELL_COLOR = -8716288;
 	private final static int SIX_CELL_COLOR = -16745605;
+	private final static int SEVEN_CELL_COLOR = -16514044;
 	private final static int MINE_CELL_COLOR = -16777216;
 	private final static int GAME_END_COLOR = -14079703;
 	
@@ -55,6 +56,7 @@ class Bot implements Runnable {
 		FOUR_CELL_COLOR, 4,
 		FIVE_CELL_COLOR, 5, 
 		SIX_CELL_COLOR, 6,
+		SEVEN_CELL_COLOR, 7,
 		MINE_CELL_COLOR, MINE,
 		UNOPENED_CELL_COLOR, UNOPENED
 	);
@@ -69,11 +71,12 @@ class Bot implements Runnable {
 	private int minesInGame;
 	private boolean lastMoveWasGuess;
 
-	private boolean flagCells = true;
+	private boolean flagCells;
+	private boolean startGameClick;
 	
 	private int[] lastCellGuessed = new int[2];	// In (y, x) coordinates
 	
-	private Bot(int x, int y, int width, int height, char difficulty) {
+	private Bot(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame) {
 		
 		try {
 			robot = new Robot();
@@ -90,6 +93,8 @@ class Bot implements Runnable {
 		
 		xPixels = x;
 		yPixels = y;
+		flagCells = flagging;
+		startGameClick = startGame;
 		
 		switch (difficulty) {
 			case 'B' -> {
@@ -181,19 +186,16 @@ class Bot implements Runnable {
 		Rectangle r = new Rectangle(0, 0, (int) screen.getWidth(), (int) screen.getHeight());
 		int[] id = getScreenCapture(r);
 		
-		int index = 500 + (120 * r.width);	//TEMP set to 0 later
-		int cnt = 0;	// a count to make sure mouse doesn't move forever
-		
-		while (index < id.length && id[index] != BOARD_EDGE_COLOR) { //ts doesn't work
-			index++;
-		}	// Find top left of board
-		
 		int data[] = new int[4];	// data[0] = xPixels, data[1] = yPixels, data[2] = width, data[3] = height
-
-		System.out.println(index);
+		int index;					// TEMP set to 0 later
+		int cnt = 0;				// a count to make sure mouse doesn't move forever
 		
-		data[0] = index % r.width;
-		data[1] = index / r.width;
+		for (index = 0; index < id.length; index++) {
+			if (id[index] == BOARD_EDGE_COLOR) {
+				data[0] = index % r.width;
+				data[1] = index / r.width;
+			}
+		}	// Find top left of board
 		
 		while (index < id.length && id[index + 2 * r.width] == BOARD_EDGE_COLOR) {
 			index += 2 * r.width;
@@ -221,6 +223,8 @@ class Bot implements Runnable {
 	}
 	
 	void startGame() {
+		if (!startGameClick) return;
+		
 		Random r = new Random();
 		
 		int x = r.nextInt(board[0].length);
@@ -558,9 +562,9 @@ class Bot implements Runnable {
 		clickCell(x, y, 'c');
 	}
 	
-	public static Bot getInstance(int x, int y, int width, int height, char difficulty) {
+	public static Bot getInstance(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame) {
 		if (instance == null) {
-			instance = new Bot(x, y, width, height, difficulty);
+			instance = new Bot(x, y, width, height, difficulty, flagging, startGame);
 		}
 		return instance;
 	}
