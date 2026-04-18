@@ -1,5 +1,6 @@
 import java.awt.AWTException;
 import java.awt.Dimension;
+import java.awt.Graphics2D;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -35,6 +36,7 @@ class Bot implements Runnable {
 	private static int firstCellYPixels;    	// y distance from top left of board to center of top left cell
 	private static int cellPixels;				// width/height of one cell
 	
+	// Note: the color for 8 is the exact same as a mine, so the bot may break if an 8 is encountered
 	private final static int UNOPENED_CELL_COLOR = -1;
 	private final static int ONE_CELL_COLOR = -16776961;
 	private final static int TWO_CELL_COLOR = -16745728;
@@ -76,7 +78,7 @@ class Bot implements Runnable {
 	
 	private int[] lastCellGuessed = new int[2];	// In (y, x) coordinates
 	
-	private Bot(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame) {
+	private Bot(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame, boolean setBoardPos) {
 		
 		try {
 			robot = new Robot();
@@ -84,12 +86,13 @@ class Bot implements Runnable {
 			e.printStackTrace();
 		}
 		
-		/*
-		int[] data = findBoard();
-		
-		System.out.println(data[0] + " " + data[1] + " " + data[2] + " " + data[3]);
-		System.out.println(x + " " + y + " " + width + " " + height);
-		*/
+		if (!setBoardPos) {
+			int[] data = findBoard();
+			x = data[0];
+			y = data[1];
+			width = data[2];
+			height = data[3];
+		}
 		
 		xPixels = x;
 		yPixels = y;
@@ -100,28 +103,31 @@ class Bot implements Runnable {
 			case 'B' -> {
 				final double WIDTH_SCALE = 1 / 11.25;
 				final double HEIGHT_SCALE = 1 / 3.6099;
+				final double CELLPIXELS_SCALE = 1 / 10.0;
 				board = new int[9][9];
 				firstCellXPixels = (int) (width * WIDTH_SCALE);
 				firstCellYPixels = (int) (height * HEIGHT_SCALE);
-				cellPixels = width / 10;
+				cellPixels = (int) (width * CELLPIXELS_SCALE);
 				minesInGame = 10;
 			}
 			case 'I' -> {
 				final double WIDTH_SCALE = 1 / 18.5;
 				final double HEIGHT_SCALE = 1 / 5.73;
+				final double CELLPIXELS_SCALE = 1 / 17.0;
 				board = new int[16][16];
 				firstCellXPixels = (int) (width * WIDTH_SCALE);
 				firstCellYPixels = (int) (height * HEIGHT_SCALE);
-				cellPixels = width / 17;
+				cellPixels = (int) (width * CELLPIXELS_SCALE);
 				minesInGame = 40;
 			}
 			case 'E' -> {
 				final double WIDTH_SCALE = 1 / 34.4444;
 				final double HEIGHT_SCALE = 1 / 5.8156;
+				final double CELLPIXELS_SCALE = 1 / 30.5;
 				board = new int[16][30];
 				firstCellXPixels = (int) (width * WIDTH_SCALE);
 				firstCellYPixels = (int) (height * HEIGHT_SCALE);
-				cellPixels = width / 31;
+				cellPixels = (int) (width * CELLPIXELS_SCALE);
 				minesInGame = 99;
 			}
 		}
@@ -132,8 +138,9 @@ class Bot implements Runnable {
 	
 	@Override
 	public void run() {
+		
 		startGame();
-
+		
 		int iteration = MAX_ITERATIONS;	// Make sure the bot doesn't run forever
 		
 		while (iteration-- > 0 && isGameRunning && unopenedCellsLeft > 0) {
@@ -143,30 +150,37 @@ class Bot implements Runnable {
 			
 			if (!isGameRunning) break;
 
-			//displayScreenCapture(rect);
+			// displayScreenCapture(rect);
 
-			//printBoard();
+			// printBoard();
 
 			Matrix matrix = checkForMines();
 			
 			solveBoard(matrix);
-			
 		}
-		
+
 		isGameRunning = false;
 		System.out.println("Guesses made: " + guessesMade);
 		System.out.println("Mines found: " + minesFound);
-		System.out.println("Last move was a guess: " + lastMoveWasGuess);
+		// System.out.println("Last move was a guess: " + lastMoveWasGuess);
 	}
 	
 	private int[] getScreenCapture(Rectangle rec) {
 		BufferedImage image = robot.createScreenCapture(rec);
+		if (image.getType() != BufferedImage.TYPE_INT_RGB) {
+			BufferedImage rgbImage = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+			Graphics2D g = rgbImage.createGraphics();
+			g.drawImage(image, 0, 0, null);
+			g.dispose();
+			image = rgbImage;
+		}
 		WritableRaster r = image.getRaster();
 		DataBuffer db = r.getDataBuffer();
 		DataBufferInt dbi = (DataBufferInt)db;
 		return dbi.getData();
 	}
-
+	
+	// For development use
 	void displayScreenCapture(Rectangle rec) {
 		JFrame frame = new JFrame("Screen Capture");
 		frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -177,47 +191,57 @@ class Bot implements Runnable {
 		frame.setVisible(true);
 	}
 	
-	// idk why it doesn't work, dbi is hallucinating. i KNOW x and y positions on dbi are correct
-	// but for whatever reason it hallucinates where a pixel's color is the boardedgecolor when
-	// finding top left of board
 	int[] findBoard() {
+		final int SMILEY_COLOR = -256;
 		final int BOARD_EDGE_COLOR = -4342339;
+		final int WHITE = -1;
+		
 		Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
 		Rectangle r = new Rectangle(0, 0, (int) screen.getWidth(), (int) screen.getHeight());
 		int[] id = getScreenCapture(r);
 		
 		int data[] = new int[4];	// data[0] = xPixels, data[1] = yPixels, data[2] = width, data[3] = height
-		int index;					// TEMP set to 0 later
-		int cnt = 0;				// a count to make sure mouse doesn't move forever
+		int index;
 		
 		for (index = 0; index < id.length; index++) {
-			if (id[index] == BOARD_EDGE_COLOR) {
+			if (id[index] == SMILEY_COLOR) {
+				
+				while (index > r.width && id[index - r.width] != WHITE) {
+					index -= r.width;
+				}	// index = Top of smiley button (button to start new game)
+				
+				while (index > r.width && id[index - r.width] == WHITE) {
+					index -= r.width;
+				}	// Get past the white part of the smiley button
+				
+				while (index > 3 * r.width && id[index - 3 * r.width] != WHITE) {
+					index -= r.width;
+				}	// index = Top of board
+				
+				while (index - 2 > 0 && id[index - 2] == BOARD_EDGE_COLOR) {
+					index -= 2;
+				}
+				
 				data[0] = index % r.width;
 				data[1] = index / r.width;
+				robot.mouseMove(data[0], data[1]);
+				break;
 			}
 		}	// Find top left of board
 		
-		while (index < id.length && id[index + 2 * r.width] == BOARD_EDGE_COLOR) {
-			index += 2 * r.width;
-			if (cnt++ < 1000) {
-				robot.mouseMove(index % r.width, index / r.width);
-				robot.delay(1);
+		for (; index < id.length - 2 * r.width; index += 2 * r.width) {
+			if (id[index + 2 * r.width] == WHITE) {
+				data[3] = (index / r.width) - data[1];
+				break;
 			}
 		}	// Find bottom left of board
 		
-		data[3] = (index / r.width) - data[1] + 5; // +5 to get very edge of board. prob can remove later
-		
-		cnt = 0;
-		
-		while (index < id.length && id[index + 2] == BOARD_EDGE_COLOR) {
-			index += 2;
-			if (cnt++ < 1000) {
-				robot.mouseMove(index % r.width, index / r.width);
-				robot.delay(1);
+		for (; index < id.length - 2; index += 2) {
+			if (id[index + 2] == WHITE) {
+				data[2] = (index % r.width) - data[0];
+				break;
 			}
 		}	// Find bottom right of board
-		
-		data[2] = (index % r.width) - data[0] + 5; // +5 to get very edge of board. prob can remove later
 		
 		return data;
 	}
@@ -260,7 +284,7 @@ class Bot implements Runnable {
 			if (!isGameRunning) return;
 		}
 		
-		//Checks if pop-up asking for name appears when the game finishes
+		// Checks if pop-up asking for name appears when the game finishes
 		if (imageData[rect.width - 2] == GAME_END_COLOR || imageData[rect.width / 2] == GAME_END_COLOR) {
 			isGameRunning = false;
 			System.out.println("Game complete!");
@@ -275,7 +299,9 @@ class Bot implements Runnable {
 				
 				if (!(board[y][x] == UNOPENED)) continue;
 				
-				board[y][x] = 0;
+				board[y][x] = 0;	// We set it equal to 0 because there is no rgb difference between the normal background of the board 
+									// and a cell with 0. So if we cannot find any rgb related to 1-8 and UNOPENED,
+									// the board[y][x] must be 0
 				
 				checkCellValueFromScreen(y, x, (rgb) -> {
 					
@@ -297,6 +323,7 @@ class Bot implements Runnable {
 		}
 	}
 	
+	// For development use
 	void printBoard() {
 		for (int i = 0; i < board.length; i++) {
 			for (int j = 0; j < board[i].length; j++) {
@@ -361,6 +388,7 @@ class Bot implements Runnable {
 						for (int[] cell : clickableCells) {
 							if (board[cell[0]][cell[1]] == MINE) continue;
 							board[cell[0]][cell[1]] = MINE;
+							unopenedCellsLeft--;
 							minesFound++;
 							clickCell(cell[1], cell[0], 'f');
 						}
@@ -396,7 +424,7 @@ class Bot implements Runnable {
 					forEachNeighbor(r, c, (nr, nc) -> {
 						if (board[nr][nc] == MINE)
 							minesNear[0]++;
-						else
+						else if (board[nr][nc] == UNOPENED)
 							doClick.add(new int[] {nr, nc});
 					});
 					
@@ -409,17 +437,18 @@ class Bot implements Runnable {
 								
 								hasMoreMoves = true;
 								lastMoveWasGuess = false;
+								unopenedCellsLeft--;
 								clickCell(cell[1], cell[0], 'c');
 								
 							}
 						}
-					} else if (minesNear[0] < board[i][j] && doClick.size() > 0) {
+					} else if (minesNear[0] < board[i][j] && unopenedCellsNear > 0) {
 						
-						double probability = board[i][j] / (double) unopenedCellsNear;		//Basic probability: # of mines around cell / # of unopened non-mine cells
-						if (lowestProbabilityOfMine >  probability) {							//equals probability of mine inside one of the unopened non-mine cells when
-							lowestProbabilityOfMine = probability;								//choosing a random unopened non-mine cell to guess
-							lowestProbabilityOfMineCell[0] = i;		//y location of cell			
-							lowestProbabilityOfMineCell[1] = j;		//x location of cell
+						double probability = (board[i][j] - minesNear[0]) / (double) unopenedCellsNear;	// Basic probability: # of mines around cell / # of unopened non-mine cells
+						if (lowestProbabilityOfMine > probability) {									// equals probability of mine inside one of the unopened non-mine cells when
+							lowestProbabilityOfMine = probability;										// choosing a random unopened non-mine cell to guess
+							lowestProbabilityOfMineCell[0] = i;		// y location of cell			
+							lowestProbabilityOfMineCell[1] = j;		// x location of cell
 						}
 						
 					}
@@ -427,21 +456,19 @@ class Bot implements Runnable {
 			}
 		}
 		
-		if (!hasMoreMoves && !computeBoardWithAlgebra(matrix)) {	//If there are no more moves and algebra couldn't find a solution
+		if (!hasMoreMoves && unopenedCellsLeft > 0 && !computeBoardWithMatrix(matrix)) {	// If there are no more moves and matrix couldn't find a solution
 			guessesMade++;
 			lastMoveWasGuess = true;
-			if (lowestProbabilityOfMine <= (double) (minesInGame - minesFound) / (unopenedCellsLeft - minesInGame + minesFound)) {	//Checks if better to guess randomly or make 
-				makeGuessNear(lowestProbabilityOfMineCell[1], lowestProbabilityOfMineCell[0]);								//guess from lowest probability of mine cell
+			if (lowestProbabilityOfMine <= (double) (minesInGame - minesFound) / unopenedCellsLeft) {	// Checks if better to guess randomly or make 
+				makeGuessNear(lowestProbabilityOfMineCell[1], lowestProbabilityOfMineCell[0]);			// guess from lowest probability of mine cell
 			} else {
 				makeRandomGuess();
 			}
 		}
 	}
 	
-	// We only want to compute the board using algebra when there are no more moves left because 
-	// it takes more time to compute the board using algebra than basic solving. We want to avoid
-	// this computation as much as possible to reduce time spent solving matrices.
-	private boolean computeBoardWithAlgebra(Matrix matrix) {
+	// Returns true if there are moves left, false if there are no moves left
+	private boolean computeBoardWithMatrix(Matrix matrix) {
 		boolean hasMoreMoves = false;
 		matrix.computeRREF();
 		double[][] m = matrix.get();
@@ -497,12 +524,12 @@ class Bot implements Runnable {
 		return hasMoreMoves;
 	}
 	
+	// Action is either 'c' = click cell or 'f' = flag cell
 	private void clickCell(int x, int y, char action) {
-		// action is either 'c' = click cell or 'f' = flag cell
 		if (action == 'f' && !flagCells) return;
 		int act = (action == 'c' ? InputEvent.BUTTON1_DOWN_MASK : InputEvent.BUTTON3_DOWN_MASK);
 		
-		int cnt = 5;	//Gives 5 attempts to move the mouse near the desired pixel
+		int cnt = 5;	// Gives 5 attempts to move the mouse near the desired pixel
 		while (cnt >= 0 && !isMouseNear(xPixels + firstCellXPixels + x * cellPixels, yPixels + firstCellYPixels + y * cellPixels, 15)) {
 			robot.mouseMove(xPixels + firstCellXPixels + x * cellPixels, yPixels + firstCellYPixels + y * cellPixels);
 		}
@@ -520,14 +547,16 @@ class Bot implements Runnable {
 		return distance <= tolerance;
 	}
 	
-	private void makeGuessNear(int x, int y) {		//Chooses first unopened cell it finds near the cell board[y][x] to click
+	private void makeGuessNear(int x, int y) {		// Chooses first unopened cell it finds near the cell board[y][x] to click
+		boolean[] madeGuess = new boolean[] {false};
 		forEachNeighbor(y, x, (nr, nc) -> {
+			if (madeGuess[0]) return;
 			if (board[nr][nc] == UNOPENED) {
 				System.out.println("Guess at (" + nc + ", " + nr + ")");
 				lastCellGuessed[0] = nr;
 				lastCellGuessed[1] = nc;
 				clickCell(nc, nr, 'c');
-				return;
+				madeGuess[0] = true;
 			}
 		});
 	}
@@ -545,7 +574,7 @@ class Bot implements Runnable {
 				y = r.nextInt(board.length);
 			}
 		} else {
-			outerLoop:	//Find first unopened cell on the board to click so we don't get stuck generating random numbers
+			outerLoop:	// Find first unopened cell on the board to click so we don't get stuck generating random numbers
 			for (int i = 0; i < board.length; i++) {
 				for (int j = 0; j < board[i].length; j++) {
 					if (board[i][j] == UNOPENED) {
@@ -562,9 +591,9 @@ class Bot implements Runnable {
 		clickCell(x, y, 'c');
 	}
 	
-	public static Bot getInstance(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame) {
+	public static Bot getInstance(int x, int y, int width, int height, char difficulty, boolean flagging, boolean startGame, boolean setBoardPos) {
 		if (instance == null) {
-			instance = new Bot(x, y, width, height, difficulty, flagging, startGame);
+			instance = new Bot(x, y, width, height, difficulty, flagging, startGame, setBoardPos);
 		}
 		return instance;
 	}

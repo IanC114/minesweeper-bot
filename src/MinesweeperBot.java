@@ -4,16 +4,16 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.Image;
+import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 import javax.swing.DefaultComboBoxModel;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -21,9 +21,7 @@ import javax.swing.JPanel;
 import java.io.IOException;
 
 // Set board position by clicking on the top left and bottom right edges of the grey outline that make up the entire board
-// Select difficulty and press Start button to start
-
-// Article about minesweeper algo: https://massaioli.wordpress.com/2013/01/12/solving-minesweeper-with-matricies/ 
+// Select difficulty and press Start button to start 
 public class MinesweeperBot {
 	
 	static JFrame mainFrame;
@@ -69,11 +67,6 @@ public class MinesweeperBot {
 		difficultyPanel.add(difficultyLabel);
 		difficultyPanel.add(difficultyBox);
 		
-		ImageIcon tempImageIcon = new ImageIcon("images/minesweeper-icon.png");
-		Image mineImage = tempImageIcon.getImage().getScaledInstance(75, 75, Image.SCALE_SMOOTH);
-		ImageIcon mineImageIcon = new ImageIcon(mineImage);
-		JLabel mineImageLabel = new JLabel(mineImageIcon);
-		
 		JPanel flagOptionPanel = new JPanel();
 		JLabel flagLabel = new JLabel("Flagging: ");
 		JButton flagOff = new JButton("Off");
@@ -98,50 +91,33 @@ public class MinesweeperBot {
 		startGameOptionPanel.add(startOff);
 		startGameOptionPanel.add(startOn);
 		
-		JPanel getBoardPosPanel = new JPanel();
-		JButton setBoardPosButton = new JButton("Set Board Position");
-		JLabel boardPosLabel = new JLabel("Board Position NOT set");
+		JButton setBoardPosButton = new JButton("Manually Set Board Position");
+		JLabel boardPosLabel = new JLabel("Manually Set Board: false");
+		JLabel setBoardInstruct = new JLabel("Click top left and bottom right of board");
 		CirclePanel mouseClickPos = new CirclePanel();
 		setBoardPosButton.setBackground(Color.LIGHT_GRAY);
 		boardPosLabel.setFont(new Font("Brittanic Bold", Font.BOLD, 15));
-		getBoardPosPanel.add(boardPosLabel);
-		getBoardPosPanel.add(setBoardPosButton);
 		
 		JButton startButton = new JButton("Start");
 		startButton.setBackground(Color.LIGHT_GRAY);
 		
+		JComponent[] optionComponents = {primedLabel, difficultyPanel, flagOptionPanel, startGameOptionPanel, boardPosLabel, setBoardPosButton, startButton};
 		
-		JLabel errorMessage = new JLabel();
+		JLabel errorMessage = new JLabel();	// Error message if user does not select a difficulty
 		
 		mainFrame.setLayout(new GridBagLayout());
 		GridBagConstraints gbc = new GridBagConstraints();
+		gbc.insets = new Insets(5, 1, 1, 1);
 		
 		gbc.gridx = 0;
 		gbc.gridy = 0;
 		gbc.fill = GridBagConstraints.CENTER;
-		mainFrame.add(primedLabel, gbc);
-		
-		gbc.gridy = 1;
-		mainFrame.add(mineImageLabel, gbc);
-		
-		gbc.gridy = 2;
-		mainFrame.add(difficultyPanel, gbc);
-
-		gbc.gridy = 3;
-		mainFrame.add(getBoardPosPanel, gbc);
-		
-		gbc.gridy = 4;
-		mainFrame.add(flagOptionPanel, gbc);
-		
-		gbc.gridy = 5;
-		mainFrame.add(startGameOptionPanel, gbc);
-		
-		gbc.gridy = 6;
-		gbc.fill = GridBagConstraints.CENTER;
-		mainFrame.add(startButton, gbc);
+		for (JComponent component : optionComponents) {
+			mainFrame.add(component, gbc);
+			gbc.gridy++;
+		}
 		
 		mainFrame.pack();
-		mainFrame.setIconImage(mineImage);
 		mainFrame.setResizable(false);
 		mainFrame.setAlwaysOnTop(true);
 		mainFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -165,6 +141,9 @@ public class MinesweeperBot {
 				((JButton) e.getSource()).setEnabled(false);
 				settingBoardPos = 1;
 				boardPosLabel.setText("Setting board position");
+				mainFrame.add(setBoardInstruct, gbc);
+				gbc.gridy++;
+				mainFrame.pack();
 				screenFrame.setVisible(true);
 				screenFrame.requestFocus();
 		    }
@@ -209,20 +188,21 @@ public class MinesweeperBot {
 		startButton.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				if (difficultySelected && settingBoardPos == 3 && (thread == null || !thread.isAlive())) {
+				if (difficultySelected && (thread == null || !thread.isAlive())) {
 					char diff = difficultyBox.getSelectedItem().toString().charAt(0);
+					boolean setBoardPos = settingBoardPos == 3;
 					thread = new Thread(() -> {
 						try {
-							Bot.getInstance(xPixels, yPixels, boardWidth, boardHeight, diff, flagging, startGameClick).run();
+							Bot.getInstance(xPixels, yPixels, boardWidth, boardHeight, diff, flagging, startGameClick, setBoardPos).run();
 						} finally {
 							javax.swing.SwingUtilities.invokeLater(MinesweeperBot::destroyJFrame);
 						}
 					});
 					thread.start();
 					mainFrame.remove(primedLabel);
-					mainFrame.remove(mineImageLabel);
 					mainFrame.remove(difficultyPanel);
-					mainFrame.remove(getBoardPosPanel);
+					mainFrame.remove(boardPosLabel);
+					mainFrame.remove(setBoardPosButton);
 					mainFrame.remove(flagOptionPanel);
 					mainFrame.remove(startGameOptionPanel);
 					mainFrame.remove(startButton);
@@ -232,12 +212,9 @@ public class MinesweeperBot {
 				} else {
 					errorMessage.setForeground(Color.RED);
 					errorMessage.setFont(new Font("Britannica Bold", Font.BOLD, 20));
-					if (!difficultySelected)
-						errorMessage.setText("Select a difficulty!");
-					else if (settingBoardPos != 3)
-						errorMessage.setText("Set the board position!");
-					gbc.gridy = 7;
+					errorMessage.setText("Select a difficulty!");
 					mainFrame.add(errorMessage, gbc);
+					gbc.gridy++;
 					mainFrame.pack();
 				}
 			}
@@ -264,11 +241,14 @@ public class MinesweeperBot {
 						screenFrame.remove(mouseClickPos);
 						if (boardWidth <= 0 || boardHeight <= 0) {
 							settingBoardPos = 0;
-							boardPosLabel.setText("Invalid Board!");
+							boardPosLabel.setText("Manually Set Board: false");
 						} else {
 							settingBoardPos = 3;
-							boardPosLabel.setText("Board position set");
+							boardPosLabel.setText("Manually Set Board: true");
 						}
+						mainFrame.remove(setBoardInstruct);
+						gbc.gridy--;
+						mainFrame.pack();
 						screenFrame.setVisible(false);
 					}
 				}
