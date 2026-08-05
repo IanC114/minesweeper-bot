@@ -103,7 +103,8 @@ public class MinesweeperBot {
 		
 		JComponent[] optionComponents = {primedLabel, difficultyPanel, flagOptionPanel, startGameOptionPanel, boardPosLabel, setBoardPosButton, startButton};
 		
-		JLabel errorMessage = new JLabel();	// Error message if user does not select a difficulty
+		// Error message if user does not select a difficulty
+		JLabel errorMessage = new JLabel();	
 		
 		mainFrame.setLayout(new GridBagLayout());
 		GridBagConstraints gbc = new GridBagConstraints();
@@ -199,13 +200,9 @@ public class MinesweeperBot {
 						}
 					});
 					thread.start();
-					mainFrame.remove(primedLabel);
-					mainFrame.remove(difficultyPanel);
-					mainFrame.remove(boardPosLabel);
-					mainFrame.remove(setBoardPosButton);
-					mainFrame.remove(flagOptionPanel);
-					mainFrame.remove(startGameOptionPanel);
-					mainFrame.remove(startButton);
+					for (JComponent component : optionComponents) {
+						mainFrame.remove(component);
+					}
 					mainFrame.remove(errorMessage);
 					mainFrame.add(activeLabel);
 					mainFrame.pack();
