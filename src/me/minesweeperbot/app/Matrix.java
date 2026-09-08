@@ -1,3 +1,4 @@
+package me.minesweeperbot.app;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

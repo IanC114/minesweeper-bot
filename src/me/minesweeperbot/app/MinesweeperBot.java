@@ -1,3 +1,4 @@
+package me.minesweeperbot.app;
 import java.awt.AWTException;
 import java.awt.Color;
 import java.awt.Font;

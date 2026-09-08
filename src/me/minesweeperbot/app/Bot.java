@@ -1,3 +1,4 @@
+package me.minesweeperbot.app;
 import java.awt.AWTException;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
@@ -174,7 +175,7 @@ class Bot implements Runnable {
 		// Make sure the bot doesn't run forever
 		int iteration = MAX_ITERATIONS;	
 		
-		while (iteration-- > 0 && isGameRunning && this.unknownCellsCount > 0) {
+		while (iteration-- > 0 && isGameRunning) {
 			int[] imageData = getScreenCapture(rect);
 
 			checkBoard(imageData);
@@ -188,12 +189,15 @@ class Bot implements Runnable {
 			Matrix matrix = checkForMines();
 			
 			solveBoard(matrix);
+			
+			if (this.unknownCellsCount == 0)
+				isGameRunning = false;
 		}
 
 		isGameRunning = false;
+		System.out.println("Last move was a guess: " + this.lastMoveWasGuess);
 		System.out.println("Guesses made: " + this.guessesMade);
 		System.out.println("Mines found: " + this.minesFound);
-		// System.out.println("Last move was a guess: " + this.lastMoveWasGuess);
 	}
 	
 	private int[] getScreenCapture(Rectangle rec) {

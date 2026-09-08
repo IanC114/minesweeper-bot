@@ -1,3 +1,4 @@
+package me.minesweeperbot.app;
 
 public class Coord {
 	public int y;
